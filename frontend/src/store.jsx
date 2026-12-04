@@ -155,6 +155,7 @@ export function StoreProvider({ children }) {
       if (!res.ok) throw new ApiError('Export failed', res.status); return res.text()
     },
     resetDemo: () => wrap(() => call('/admin/reset-demo', { method: 'POST' })),
+    startEmpty: () => wrap(() => call('/admin/start-empty', { method: 'POST' })),
 
     // ---------- Usability study ----------
     startStudy: async (profile, code) => { const r = await api('/study/start', { method: 'POST', body: { profile, code }, token: null }); startSession(r); return r },

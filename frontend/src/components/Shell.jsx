@@ -89,7 +89,7 @@ export default function Shell({ role }) {
         <div className="sidebar-foot">
           <div className="bold" style={{ color: 'var(--ink-2)' }}>{user.name}</div>
           <div>{user.email}</div>
-          <div className="mt-s">AI-CMS v1.0 · {t('Prototype')}</div>
+          <div className="mt-s">AI-CMS v2.0</div>
         </div>
       </nav>
       <main className="main" id="main">{!online && <div className="offline-bar"><WifiOff size={14} />{t('Connection lost — retrying…')}</div>}<Outlet /></main>

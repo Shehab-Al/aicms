@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { FileWarning, Inbox, ShieldCheck, CalendarClock, Plus, Download, Sparkles, Power, RotateCcw, FileText, Timer, Star, Gauge, Mail, RefreshCw, Database, TrendingUp } from 'lucide-react'
+import { FileWarning, Inbox, ShieldCheck, CalendarClock, Plus, Download, Sparkles, Power, RotateCcw, FileText, Timer, Star, Gauge, Mail, RefreshCw, Database, TrendingUp, Trash2 } from 'lucide-react'
 import { useStore } from '../store.jsx'
 import { useLang } from '../i18n.jsx'
 import { PageHead, Card, Status, Priority, Field, SearchBox, DataTable, Stat, Modal, ConfirmButton, BarChart, Donut, Empty, LineChart, Meter } from '../components/ui.jsx'
@@ -341,7 +341,7 @@ export function AIPerformance() {
 }
 
 export function Audit() {
-  const { db, exportCsv, resetDemo, toast } = useStore(); const { t, lang } = useLang()
+  const { db, exportCsv, resetDemo, startEmpty, toast } = useStore(); const { t, lang } = useLang()
   const [q, setQ] = useState(''); const [role, setRole] = useState(''); const [from, setFrom] = useState(''); const [to, setTo] = useState('')
   const rows = db.audit.filter((a) => !q || `${a.user} ${a.action} ${a.target}`.toLowerCase().includes(q.toLowerCase())).filter((a) => !role || a.role === role).filter((a) => !from || a.at >= from).filter((a) => !to || a.at.slice(0, 10) <= to)
   const exp = async (kind) => { try { await downloadFile(`aicms-${kind}.csv`, await exportCsv(kind)) } catch (e) { toast(t('Export failed'), e.message, 'err') } }
@@ -367,8 +367,11 @@ export function Audit() {
       <div className="content">
         <div className="grid g2">
           <Card title={t('Export Reports')}><div className="row"><button className="btn btn-outline" onClick={() => exp('complaints')}><Download size={15} />{t('Complaints (CSV)')}</button><button className="btn btn-outline" onClick={() => exp('insurance')}><Download size={15} />{t('Insurance (CSV)')}</button><button className="btn btn-outline" onClick={() => exp('audit')}><Download size={15} />{t('Audit log (CSV)')}</button><button className="btn btn-outline" onClick={exportPdf}><FileText size={15} />{t('Summary (PDF)')}</button></div></Card>
-          <Card title={t('Demo data')}><p className="small muted" style={{ margin: '0 0 12px' }}>{t('Restore the original demo records before a new round of testing. Usability-study results are kept.')}</p>
-            <ConfirmButton className="btn btn-danger" confirmText={t('Reset all complaints, users, chats and settings to the demo data? Study results are kept. This cannot be undone.')} onConfirm={async () => { const r = await resetDemo(); r.ok ? toast(t('Demo data reset')) : toast(t('Reset failed'), r.error, 'err') }}><Database size={15} />{t('Reset demo data')}</ConfirmButton></Card>
+          <Card title={t('System data')}><p className="small muted" style={{ margin: '0 0 12px' }}>{t('Start empty: deletes every complaint, insurance request, chat, notification and log so you can start receiving real cases. Accounts, categories and the knowledge base are kept. Reset demo data: restores the sample records. Usability-study results are kept in both cases.')}</p>
+            <div className="row">
+              <ConfirmButton className="btn btn-danger" confirmText={t('Delete all complaints, insurance requests, chats, notifications and logs and start with an empty system? This cannot be undone.')} onConfirm={async () => { const r = await startEmpty(); r.ok ? toast(t('All records cleared — the system is empty')) : toast(t('Reset failed'), r.error, 'err') }}><Trash2 size={15} />{t('Start empty')}</ConfirmButton>
+              <ConfirmButton className="btn btn-outline" confirmText={t('Reset all complaints, users, chats and settings to the demo data? Study results are kept. This cannot be undone.')} onConfirm={async () => { const r = await resetDemo(); r.ok ? toast(t('Demo data reset')) : toast(t('Reset failed'), r.error, 'err') }}><Database size={15} />{t('Reset demo data')}</ConfirmButton>
+            </div></Card>
         </div>
         <h2 className="section-title">{t('Activity Audit Log')}</h2>
         <div className="filters" style={{ gridTemplateColumns: '2fr 1fr 1fr 1fr' }}>

@@ -1,5 +1,10 @@
 // Bahasa Malaysia UI translations (NFR 1.2). Keys are the English source strings.
 export const BM = {
+ "System data": "Data sistem",
+ "Start empty: deletes every complaint, insurance request, chat, notification and log so you can start receiving real cases. Accounts, categories and the knowledge base are kept. Reset demo data: restores the sample records. Usability-study results are kept in both cases.": "Mula kosong: memadam semua aduan, permohonan insurans, sembang, notifikasi dan log supaya anda boleh mula menerima kes sebenar. Akaun, kategori dan pangkalan pengetahuan dikekalkan. Set semula data demo: memulihkan rekod contoh. Keputusan kajian kebolehgunaan dikekalkan dalam kedua-dua kes.",
+ "Delete all complaints, insurance requests, chats, notifications and logs and start with an empty system? This cannot be undone.": "Padam semua aduan, permohonan insurans, sembang, notifikasi dan log dan mulakan dengan sistem kosong? Tindakan ini tidak boleh dibatalkan.",
+ "All records cleared — the system is empty": "Semua rekod telah dipadam — sistem kini kosong",
+ "Start empty": "Mula kosong",
  "5-fold CV on training set: mean macro F1 {f}": "CV 5-lipatan pada set latihan: purata macro F1 {f}",
  "80/20 split with unseen phrasing templates held out for testing": "Pembahagian 80/20 dengan templat ayat yang tidak dilihat diasingkan untuk ujian",
  "A category with this name already exists.": "Kategori dengan nama ini sudah wujud.",

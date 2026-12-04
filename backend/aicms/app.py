@@ -126,6 +126,10 @@ def create_app(test_config=None):
 
     def next_id(model, prefix, start):
         ids = [int(x[0].split("-")[1]) for x in db.session.query(model.id).filter(model.id.like(prefix + "-%")).all()]
+        ids = [i for i in ids if i < 5000]  # usability-study tickets (CMP-5001…) use their own range
+        mode = db.session.get(Setting, "mode")
+        if mode and mode.value == "live":
+            start = 0
         return f"{prefix}-{alloc(prefix.lower(), max(ids + [start])):04d}"
 
     def make_token(u):
@@ -694,16 +698,27 @@ def create_app(test_config=None):
             raise ApiError("Unknown export.", 404)
         return Response(buf.getvalue(), mimetype="text/csv", headers={"Content-Disposition": f'attachment; filename="aicms-{kind}.csv"'})
 
-    @app.post("/api/admin/reset-demo")
-    @auth("admin")
-    def reset_demo():
+    def _reseed(demo):
         keep = [s.to_dict() for s in StudySession.query.all()]
-        db.drop_all(); db.create_all(); seeder.seed_all()
-        audit("Reset demo data (study results kept)", "System", None)
+        who = (g.user.short, g.user.role) if getattr(g, "user", None) else ("System", "admin")
+        db.session.commit(); db.session.close()  # release locks before dropping tables
+        db.drop_all(); db.create_all(); seeder.seed_all(demo=demo)
+        db.session.add(AuditLog(user=who[0], role="Admin", action="Reset demo data (study results kept)" if demo else "Started with empty data (study results kept)",
+                                target="System", ip=request.headers.get("X-Forwarded-For", request.remote_addr)))
         for s in keep:
             db.session.add(StudySession(code=s["code"], profile={k: s.get(k) for k in ("age", "gender", "education", "occupation", "literacy", "consent", "language")},
                                         tasks=s["tasks"], sus=s["sus"], sus_score=s["susScore"], comments=s["comments"], ui_lang=s["uiLang"], device=s["device"], finished=now()))
         db.session.commit(); return jsonify({"ok": True})
+
+    @app.post("/api/admin/reset-demo")
+    @auth("admin")
+    def reset_demo():
+        return _reseed(True)
+
+    @app.post("/api/admin/start-empty")
+    @auth("admin")
+    def start_empty():
+        return _reseed(False)
 
     # ------------------------------------------------------------------ usability study
     @app.post("/api/study/start")

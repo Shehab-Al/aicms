@@ -96,7 +96,8 @@ def C(cid, mid, subject, desc, cat, conf, prio, status, assignee, created, hist=
     return c
 
 
-def seed_all():
+def seed_all(demo=True):
+    """demo=True: full sample data. demo=False: a clean, empty system (accounts, categories, knowledge base, templates and the main member's policies only)."""
     pw = hashpw(DEMO_PASSWORD)
     for uid, name, short, email, role, status, mno, sno, phone, sector, joined_days in USERS:
         db.session.add(User(id=uid, name=name, short=short, email=email, password_hash=pw, role=role, status=status, member_no=mno, staff_no=sno,
@@ -108,6 +109,8 @@ def seed_all():
     for key, ev, ch, act, sub, en, bm in TEMPLATES:
         db.session.add(NotificationTemplate(key=key, event=ev, channel=ch, active=act, subject=sub, body_en=en, body_bm=bm))
     db.session.flush()
+    if not demo:
+        _seed_empty(); return
 
     cs = [
         C("CMP-1043", "U-1001", "Premium overcharge query", "My monthly premium deduction this month was RM45 higher than usual. Please explain the extra charge.", "Payment / Premium", 0.82, "High", "New", None, ago(0, 14, 32)),
@@ -193,6 +196,19 @@ def seed_all():
     db.session.add(Setting(key="aiOutage", value=False))
     db.session.add(Setting(key="otpForStaff", value=True))
     db.session.add(Setting(key="seq", value={"chat": 9922, "user": 1100}))
+    db.session.add(Setting(key="mode", value="demo"))
+    db.session.commit()
+
+
+def _seed_empty():
+    for mid, prod, no, d, prem in [("U-1001", "Motor Takaful", "ETQ-2025-00231", 12, "RM 1,184.00"), ("U-1001", "Medical & Health", "ETQ-2024-01190", 143, "RM 98.00 / month")]:
+        db.session.add(Policy(member_id=mid, product=prod, policy_no=no, renewal=ahead(d), premium=prem))
+    db.session.add(Notification(user_id="U-1001", kind="info", title="Welcome to AI-CMS", body="You can now submit complaints, track tickets and chat with the bilingual assistant.",
+                                title_bm="Selamat datang ke AI-CMS", body_bm="Anda kini boleh menghantar aduan, menjejak tiket dan bersembang dengan pembantu dwibahasa.", link="/member", read=False, at=now()))
+    db.session.add(Setting(key="aiOutage", value=False))
+    db.session.add(Setting(key="otpForStaff", value=True))
+    db.session.add(Setting(key="seq", value={"chat": 0, "user": 1100}))
+    db.session.add(Setting(key="mode", value="live"))
     db.session.commit()
 
 

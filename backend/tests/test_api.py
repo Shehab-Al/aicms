@@ -325,3 +325,25 @@ class TestQuality:
     def test_security_headers(self, client):
         r = client.get("/api/health")
         assert r.headers["X-Content-Type-Options"] == "nosniff" and r.headers["Cache-Control"] == "no-store"
+
+
+class TestStartEmpty:
+    def test_start_empty_then_member_to_staff_flow(self, client, admin):
+        from conftest import _login
+        assert client.post("/api/admin/start-empty", headers=admin).status_code == 200
+        a = _login(client, "rushdi@codex.my")
+        boot = client.get("/api/bootstrap", headers=a).get_json()
+        assert boot["complaints"] == [] and boot["insurance"] == []
+        m = _login(client, "s.ahmed@codex.my")
+        c = new_complaint(client, m, "Charged twice", "My premium was deducted twice this month, please refund the extra RM120.")
+        assert c["id"] == "CMP-0001"
+        st = _login(client, "husna@codex.my")
+        assert [x["id"] for x in client.get("/api/bootstrap", headers=st).get_json()["complaints"]] == ["CMP-0001"]
+
+    def test_reset_demo_restores_samples(self, client, admin):
+        from conftest import _login
+        client.post("/api/admin/start-empty", headers=admin)
+        a = _login(client, "rushdi@codex.my")
+        assert client.post("/api/admin/reset-demo", headers=a).status_code == 200
+        a = _login(client, "rushdi@codex.my")
+        assert len(client.get("/api/bootstrap", headers=a).get_json()["complaints"]) > 5
