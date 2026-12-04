@@ -99,7 +99,10 @@ def C(cid, mid, subject, desc, cat, conf, prio, status, assignee, created, hist=
 def seed_all(demo=True):
     """demo=True: full sample data. demo=False: a clean, empty system (accounts, categories, knowledge base, templates and the main member's policies only)."""
     pw = hashpw(DEMO_PASSWORD)
+    core = {"U-1001", "U-2042", "U-2017", "U-3001"}
     for uid, name, short, email, role, status, mno, sno, phone, sector, joined_days in USERS:
+        if not demo and uid not in core:
+            continue
         db.session.add(User(id=uid, name=name, short=short, email=email, password_hash=pw, role=role, status=status, member_no=mno, staff_no=sno,
                             phone=phone, sector=sector, joined=now() - timedelta(days=joined_days), pref_lang="Bahasa Malaysia" if uid == "U-1001" else "English"))
     for n, d, s in CATEGORIES:
