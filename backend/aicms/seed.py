@@ -99,7 +99,7 @@ def C(cid, mid, subject, desc, cat, conf, prio, status, assignee, created, hist=
 def seed_all(demo=True):
     """demo=True: full sample data. demo=False: a clean, empty system (accounts, categories, knowledge base, templates and the main member's policies only)."""
     pw = hashpw(DEMO_PASSWORD)
-    core = {"U-1001", "U-2042", "U-2017", "U-3001"}
+    core = {"U-1001", "U-2042", "U-2017", "U-3001"}  # empty mode keeps one member, two staff and the admin
     for uid, name, short, email, role, status, mno, sno, phone, sector, joined_days in USERS:
         if not demo and uid not in core:
             continue

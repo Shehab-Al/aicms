@@ -334,6 +334,7 @@ class TestStartEmpty:
         a = _login(client, "rushdi@codex.my")
         boot = client.get("/api/bootstrap", headers=a).get_json()
         assert boot["complaints"] == [] and boot["insurance"] == []
+        assert sorted(u["email"] for u in boot["users"]) == ["husna@codex.my", "lee.w@codex.my", "rushdi@codex.my", "s.ahmed@codex.my"]
         m = _login(client, "s.ahmed@codex.my")
         c = new_complaint(client, m, "Charged twice", "My premium was deducted twice this month, please refund the extra RM120.")
         assert c["id"] == "CMP-0001"
@@ -347,3 +348,40 @@ class TestStartEmpty:
         assert client.post("/api/admin/reset-demo", headers=a).status_code == 200
         a = _login(client, "rushdi@codex.my")
         assert len(client.get("/api/bootstrap", headers=a).get_json()["complaints"]) > 5
+
+
+class TestChatbotSurvey:
+    CODES = [f"{g}{i}" for g, n in (("ACC", 4), ("TSK", 4), ("TRV", 4), ("HUM", 4), ("USB", 4), ("SAT", 3)) for i in range(1, n + 1)]
+
+    def _start(self, client):
+        r = client.post("/api/study/start", json={"profile": {"age": "25–34", "gender": "Male", "education": "Diploma", "literacy": "Low", "consent": True}})
+        return r.get_json()["studyId"]
+
+    def test_survey_saved_with_sus(self, client, admin):
+        sid = self._start(client)
+        survey = {"A": {"A1": "25–34", "A2": "Motor / General", "A3": "Lodge or track a complaint", "A4": "First-time user", "A5": "Other", "A5other": "Arabic"},
+                  "B": {c: 4 for c in self.CODES}, "C": {"C1": "Renewal date", "C2": "", "C3": "More languages"}}
+        r = client.post(f"/api/study/{sid}/finish", json={"sus": [4, 2] * 5, "tasks": [], "survey": survey})
+        assert r.status_code == 200, r.get_json()
+        st = client.get("/api/bootstrap", headers=admin).get_json()["study"]
+        saved = [s for s in st if s["id"] == sid][0]["survey"]
+        assert saved["B"]["SAT3"] == 4 and saved["A"]["A5other"] == "Arabic" and saved["C"]["C3"] == "More languages"
+
+    def test_incomplete_survey_rejected(self, client):
+        sid = self._start(client)
+        bad = {"A": {"A2": "Motor / General", "A3": "x", "A4": "y", "A5": "English"}, "B": {c: 4 for c in self.CODES[:-1]}, "C": {}}
+        assert client.post(f"/api/study/{sid}/finish", json={"sus": [3] * 10, "survey": bad}).status_code == 400
+        bad["B"] = {c: 6 for c in self.CODES}
+        assert client.post(f"/api/study/{sid}/finish", json={"sus": [3] * 10, "survey": bad}).status_code == 400
+
+    def test_old_database_gets_survey_column(self, tmp_path, monkeypatch):
+        import sqlite3
+        from aicms.app import create_app
+        dbf = tmp_path / "old.db"
+        con = sqlite3.connect(dbf)
+        con.execute("CREATE TABLE study_sessions (id INTEGER PRIMARY KEY, code VARCHAR(20), user_id VARCHAR(16), profile JSON, tasks JSON, sus JSON, sus_score FLOAT, comments TEXT, ui_lang VARCHAR(4), device VARCHAR(200), started DATETIME, finished DATETIME)")
+        con.commit(); con.close()
+        monkeypatch.setenv("DATABASE_URL", f"sqlite:///{dbf}")
+        create_app()
+        cols = [r[1] for r in sqlite3.connect(dbf).execute("PRAGMA table_info(study_sessions)")]
+        assert "survey" in cols

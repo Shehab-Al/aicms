@@ -58,6 +58,10 @@ def create_app(test_config=None):
             if is_pg:
                 conn.execute(db.text("SELECT pg_advisory_lock(424242)"))
             db.create_all()
+            # lightweight migration: databases created before the chatbot survey lack study_sessions.survey
+            if "survey" not in {c["name"] for c in db.inspect(db.engine).get_columns("study_sessions")}:
+                with db.engine.begin() as mc:
+                    mc.execute(db.text("ALTER TABLE study_sessions ADD COLUMN survey " + ("JSON" if is_pg else "TEXT")))
             if not User.query.first():
                 seeder.seed_all()
             _bootstrap_model()
@@ -698,6 +702,8 @@ def create_app(test_config=None):
             raise ApiError("Unknown export.", 404)
         return Response(buf.getvalue(), mimetype="text/csv", headers={"Content-Disposition": f'attachment; filename="aicms-{kind}.csv"'})
 
+    SURVEY_CODES = [f"{g}{i}" for g, n in (("ACC", 4), ("TSK", 4), ("TRV", 4), ("HUM", 4), ("USB", 4), ("SAT", 3)) for i in range(1, n + 1)]
+
     def _reseed(demo):
         keep = [s.to_dict() for s in StudySession.query.all()]
         who = (g.user.short, g.user.role) if getattr(g, "user", None) else ("System", "admin")
@@ -707,7 +713,7 @@ def create_app(test_config=None):
                                 target="System", ip=request.headers.get("X-Forwarded-For", request.remote_addr)))
         for s in keep:
             db.session.add(StudySession(code=s["code"], profile={k: s.get(k) for k in ("age", "gender", "education", "occupation", "literacy", "consent", "language")},
-                                        tasks=s["tasks"], sus=s["sus"], sus_score=s["susScore"], comments=s["comments"], ui_lang=s["uiLang"], device=s["device"], finished=now()))
+                                        tasks=s["tasks"], sus=s["sus"], sus_score=s["susScore"], survey=s.get("survey"), comments=s["comments"], ui_lang=s["uiLang"], device=s["device"], finished=now()))
         db.session.commit(); return jsonify({"ok": True})
 
     @app.post("/api/admin/reset-demo")
@@ -738,6 +744,13 @@ def create_app(test_config=None):
         if not s or s.finished: raise ApiError("Study session not found.", 404)
         sus = b.get("sus") or []
         if len(sus) != 10 or not all(isinstance(v, int) and 1 <= v <= 5 for v in sus): raise ApiError("All 10 SUS answers (1–5) are required.")
+        sv = b.get("survey")
+        if sv is not None:
+            A, B, C = sv.get("A") or {}, sv.get("B") or {}, sv.get("C") or {}
+            if not all(isinstance(A.get(k), str) and A.get(k).strip() for k in ("A2", "A3", "A4", "A5")): raise ApiError("Please answer all questions in Section A.")
+            if not all(isinstance(B.get(k), int) and 1 <= B[k] <= 5 for k in SURVEY_CODES): raise ApiError("Please rate every statement in Section B.")
+            s.survey = {"A": {k: str(A.get(k) or "")[:120] for k in ("A1", "A2", "A3", "A4", "A5", "A5other")},
+                        "B": {k: B[k] for k in SURVEY_CODES}, "C": {k: str(C.get(k) or "")[:1000] for k in ("C1", "C2", "C3")}}
         s.sus, s.tasks, s.comments, s.ui_lang, s.finished = sus, b.get("tasks") or [], (b.get("comments") or "")[:2000], b.get("uiLang"), now()
         s.sus_score = sum((v - 1) if i % 2 == 0 else (5 - v) for i, v in enumerate(sus)) * 2.5
         db.session.commit()

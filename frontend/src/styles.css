@@ -442,3 +442,16 @@ h1, h2, h3, h4 { margin: 0; color: var(--ink); letter-spacing: -0.01em; }
 }
 @media (max-width: 520px) { .l-hero-art { display: none; } .l-flow { grid-template-columns: 1fr; } .l-nav .lang-toggle { display: none; } }
 .main .content { padding-bottom: 96px; }
+
+/* chatbot evaluation survey */
+.survey-h{font-size:16px;margin:26px 0 10px;padding-top:14px;border-top:1px solid var(--border)}
+.survey-q{border:0;padding:0;margin:0 0 14px}
+.survey-q legend{margin-bottom:6px}
+.survey-opts{display:flex;flex-wrap:wrap;gap:6px 18px}
+.survey-group{margin-bottom:12px}
+.survey-gt{font-weight:700;font-size:14px;margin:14px 0 8px;color:var(--navy)}
+.survey-item{display:grid;grid-template-columns:1fr auto;gap:8px 16px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--border)}
+.survey-item .likert button .tiny{opacity:.7}
+@media (max-width:640px){.survey-item{grid-template-columns:1fr}}
+.survey-item .likert{width:320px}
+@media (max-width:640px){.survey-item .likert{width:100%}}

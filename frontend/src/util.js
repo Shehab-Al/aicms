@@ -52,7 +52,7 @@ export async function downloadFile(name, content, type = 'text/csv') {
   a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   return true
 }
-export const toCSV = (rows) => { if (!rows.length) return ''; const keys = Object.keys(rows[0]); const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`; return [keys.join(','), ...rows.map((r) => keys.map((k) => esc(r[k])).join(','))].join('\n') }
+export const toCSV = (rows) => { if (!rows.length) return ''; const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))]; const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`; return [keys.join(','), ...rows.map((r) => keys.map((k) => esc(r[k])).join(','))].join('\n') }
 
 // Storage that never throws (some embedded / privacy contexts block Web Storage) — falls back to memory
 const mem = { local: new Map(), session: new Map() }

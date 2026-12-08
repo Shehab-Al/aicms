@@ -7,6 +7,7 @@ import { useLang } from '../i18n.jsx'
 import { PageHead, Card, Field, Stat, Empty, ConfirmButton, BarChart } from '../components/ui.jsx'
 import { Brand, LangToggle } from '../components/Shell.jsx'
 import { downloadFile, toCSV, fmtDateTime, sstore } from '../util.js'
+import { SURVEY_A, SURVEY_B, SURVEY_C, SURVEY_CODES, LIKERT, constructMeans } from '../survey.js'
 
 const KEY = 'aicms.study'
 export const getStudy = () => { try { return JSON.parse(sstore.getItem(KEY)) } catch { return null } }
@@ -70,13 +71,14 @@ export function StudyStart() {
     } catch (e) { setErr(t(e.message)); setBusy(false) }
   }
   if (st?.phase === 'sus') return <Sus />
+  if (st?.phase === 'survey') return <ChatbotSurvey />
   if (st?.phase === 'done') return <StudyDone />
   return (
     <StudyLayout>
       <div className="card auth-card" style={{ maxWidth: 640 }}>
         <div style={{ display: 'grid', placeItems: 'center', marginBottom: 10 }}><span className="success-ic" style={{ background: 'var(--blue-50)', borderColor: 'var(--blue-100)', color: 'var(--blue)' }}><ClipboardCheck size={24} /></span></div>
         <h1>{t('AI-CMS Usability Study')}</h1>
-        <div className="sub">{t('About 10–15 minutes · 5 short tasks + a 10-question survey')}</div>
+        <div className="sub">{t('About 15–20 minutes · 5 short tasks, a 10-question usability survey and a chatbot evaluation survey')}</div>
         <div className="alert info small mt" style={{ marginTop: 20 }}><span>{t('You will use the system as a CODEX member. A bar at the bottom of the screen shows your current task and a timer. We are testing the system, not you — there are no wrong answers. Your responses are anonymous (participant code only).')}</span></div>
         <div className="form-grid mt">
           <Field label={t('Participant code')} hint={t('Leave blank to number automatically')}><input className="input" value={p.code} onChange={(e) => setP({ ...p, code: e.target.value })} placeholder="P01" /></Field>
@@ -130,12 +132,10 @@ export function StudyBanner() {
 
 function Sus() {
   const { finishStudy, logout } = useStore(); const { t, lang } = useLang(); const [busy, setBusy] = useState(false)
-  const st = getStudy(); const [a, setA] = useState(Array(10).fill(0)); const [comments, setComments] = useState(''); const [err, setErr] = useState('')
+  const st = getStudy(); const [a, setA] = useState(st?.sus || Array(10).fill(0)); const [comments, setComments] = useState(st?.comments || ''); const [err, setErr] = useState('')
   const submit = async () => {
     if (a.some((v) => !v)) return setErr(t('Please answer all 10 statements.'))
-    setBusy(true)
-    try { const r = await finishStudy(st.studyId, { sus: a, tasks: st.results, comments, uiLang: lang }); setStudy({ ...st, phase: 'done', susScore: r.susScore }); logout() }
-    catch (e) { setErr(t(e.message)); setBusy(false) }
+    setStudy({ ...st, sus: a, comments, phase: 'survey' }); window.scrollTo(0, 0)
   }
   return (
     <StudyLayout>
@@ -150,7 +150,60 @@ function Sus() {
           </div>)}
           <Field label={t('Any comments or suggestions? (optional)')}><textarea className="textarea" value={comments} onChange={(e) => setComments(e.target.value)} /></Field>
           {err && <div className="err-msg">{err}</div>}
-          <button className="btn btn-primary btn-lg" onClick={submit} disabled={busy}>{busy ? t('Saving…') : t('Submit survey')}</button>
+          <button className="btn btn-primary btn-lg" onClick={submit} disabled={busy}>{t('Next: chatbot evaluation')} →</button>
+        </div>
+      </div>
+    </StudyLayout>
+  )
+}
+
+/** Insurance & Takaful Chatbot Evaluation Survey (Sections A–C), shown after the SUS */
+function ChatbotSurvey() {
+  const { finishStudy, logout } = useStore(); const { t, lang } = useLang(); const L = lang === 'bm' ? 1 : 0
+  const st = getStudy(); const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
+  const [A, setA] = useState({ A2: '', A3: '', A4: '', A5: '', A5other: '' })
+  const [B, setB] = useState({}); const [C, setC] = useState({ C1: '', C2: '', C3: '' })
+  const missing = SURVEY_CODES.filter((c) => !B[c])
+  const submit = async () => {
+    if (!A.A2 || !A.A3 || !A.A4 || !A.A5) return setErr(t('Please answer all questions in Section A.'))
+    if (missing.length) return setErr(t('Please rate every statement in Section B.') + ' (' + missing.join(', ') + ')')
+    setBusy(true); setErr('')
+    try {
+      const r = await finishStudy(st.studyId, { sus: st.sus, tasks: st.results, comments: st.comments, uiLang: lang, survey: { A: { A1: st.participant?.age, ...A }, B, C } })
+      setStudy({ ...st, phase: 'done', susScore: r.susScore }); logout()
+    } catch (e) { setErr(t(e.message)); setBusy(false) }
+  }
+  return (
+    <StudyLayout>
+      <div className="card auth-card" style={{ maxWidth: 860 }} data-testid="chatbot-survey">
+        <h1>{t('Insurance & Takaful Chatbot Evaluation Survey')}</h1>
+        <div className="sub">{t('Structured survey instrument for assessing customer experience, policy accuracy, trust and service quality')}</div>
+        <div className="alert info small mt" style={{ marginTop: 18 }}><span>{t('Please answer based on your interaction with the AI-CMS chatbot in this session. For Section B use the 5-point scale: 1 = Strongly Disagree, 2 = Disagree, 3 = Neutral, 4 = Agree, 5 = Strongly Agree. If you did not experience something (for example a transfer to staff), choose 3 = Neutral.')}</span></div>
+
+        <h2 className="survey-h">{t('Section A: Demographic & Usage Profile')}</h2>
+        <div className="small mb-s"><b>A1. {t('Age group')}:</b> {st?.participant?.age} <span className="muted">({t('recorded at the start')})</span></div>
+        {SURVEY_A.map((q) => <fieldset key={q.code} className="survey-q">
+          <legend className="small bold">{q.code}. {q[lang === 'bm' ? 'bm' : 'en']}</legend>
+          <div className="survey-opts">{q.options.map((o) => <label key={o[0]} className="check"><input type="radio" name={q.code} checked={A[q.code] === o[0]} onChange={() => setA({ ...A, [q.code]: o[0] })} />{o[L]}</label>)}</div>
+          {q.code === 'A5' && A.A5 === 'Other' && <input className="input mt-s" placeholder={t('Please specify')} value={A.A5other} onChange={(e) => setA({ ...A, A5other: e.target.value })} />}
+        </fieldset>)}
+
+        <h2 className="survey-h">{t('Section B: Chatbot Evaluation Constructs (5-point Likert scale)')}</h2>
+        {SURVEY_B.map((g, gi) => <div key={g.key} className="survey-group">
+          <div className="survey-gt">{gi + 1}. {g[lang === 'bm' ? 'bm' : 'en']}</div>
+          {g.items.map((it) => <div key={it[0]} className="survey-item">
+            <div className="small"><b>{it[0]}</b> {it[1 + L]}</div>
+            <div className="likert" role="radiogroup" aria-label={it[0]}>{[1, 2, 3, 4, 5].map((v) => <button key={v} type="button" role="radio" aria-checked={B[it[0]] === v} title={LIKERT[v - 1][L]} className={B[it[0]] === v ? 'on' : ''} onClick={() => setB({ ...B, [it[0]]: v })}>{v}<span className="tiny"> {LIKERT[v - 1][2]}</span></button>)}</div>
+          </div>)}
+        </div>)}
+
+        <h2 className="survey-h">{t('Section C: Open-ended Diagnostic Feedback')}</h2>
+        {SURVEY_C.map((c) => <Field key={c[0]} label={`${c[0]}. ${c[1 + L]}`}><textarea className="textarea" value={C[c[0]]} onChange={(e) => setC({ ...C, [c[0]]: e.target.value })} /></Field>)}
+
+        {err && <div className="err-msg mt-s">{err}</div>}
+        <div className="row mt" style={{ gap: 10 }}>
+          <button className="btn btn-ghost" onClick={() => setStudy({ ...st, phase: 'sus' })} disabled={busy}>← {t('Back')}</button>
+          <button className="btn btn-primary btn-lg" style={{ flex: 1 }} onClick={submit} disabled={busy}>{busy ? t('Saving…') : t('Submit survey')}</button>
         </div>
       </div>
     </StudyLayout>
@@ -182,7 +235,11 @@ export function StudyResults() {
   const per = TASKS.map((tk) => { const r = S.map((s) => s.tasks.find((x) => x.task === tk.id)).filter(Boolean); return { ...tk, n: r.length, success: mean(r.map((x) => (x.success ? 1 : 0))), time: mean(r.filter((x) => x.success).map((x) => x.timeSec)), seq: mean(r.map((x) => x.seq)) } })
   const exportRaw = () => downloadFile('usability-study-raw.csv', toCSV(S.map((s) => ({ participant: s.code, date: s.date, age: s.age, gender: s.gender, education: s.education, occupation: s.occupation, literacy: s.literacy, ui_language: s.uiLang,
     ...Object.fromEntries(s.sus.map((v, i) => [`SUS_Q${i + 1}`, v])), SUS_score: s.susScore,
-    ...Object.fromEntries(s.tasks.flatMap((x) => [[`${x.task}_success`, x.success ? 1 : 0], [`${x.task}_time_s`, x.timeSec], [`${x.task}_SEQ`, x.seq]])), comments: s.comments }))))
+    ...Object.fromEntries(s.tasks.flatMap((x) => [[`${x.task}_success`, x.success ? 1 : 0], [`${x.task}_time_s`, x.timeSec], [`${x.task}_SEQ`, x.seq]])), comments: s.comments,
+    ...(s.survey ? { A2: s.survey.A?.A2, A3: s.survey.A?.A3, A4: s.survey.A?.A4, A5: s.survey.A?.A5 === 'Other' ? `Other: ${s.survey.A?.A5other || ''}` : s.survey.A?.A5,
+      ...Object.fromEntries(SURVEY_CODES.map((c) => [c, s.survey.B?.[c]])), ...Object.fromEntries(Object.entries(constructMeans(s.survey.B)).map(([k, v]) => [`${k}_mean`, v == null ? '' : v.toFixed(2)])),
+      C1: s.survey.C?.C1, C2: s.survey.C?.C2, C3: s.survey.C?.C3 } : {}) }))))
+  const SV = S.filter((s) => s.survey && s.survey.B)
   const demo = (k) => Object.entries(S.reduce((a, s) => ((a[s[k] || '—'] = (a[s[k] || '—'] || 0) + 1), a), {})).map(([kk, v]) => `${t(kk)} (${v})`).join(', ')
   return (
     <>
@@ -207,10 +264,36 @@ export function StudyResults() {
           <Card title={t('Participant profile')}><div className="stack small" style={{ gap: 8 }}><div><b>{t('Age')}:</b> {demo('age')}</div><div><b>{t('Gender')}:</b> {demo('gender')}</div><div><b>{t('Education')}:</b> {demo('education')}</div><div><b>{t('Occupation')}:</b> {demo('occupation')}</div><div><b>{t('Digital literacy')}:</b> {demo('literacy')}</div></div></Card>
           <Card title={t('SUS item means')} pad={false}><table className="table"><tbody>{SUS_ITEMS.map((q, i) => <tr key={i}><td className="small">{i + 1}. {lang === 'bm' ? q[1] : q[0]}</td><td className="num bold">{mean(S.map((s) => s.sus[i])).toFixed(2)}</td></tr>)}</tbody></table></Card>
         </div>
+        <ChatbotSurveyResults SV={SV} />
         <Card title={t('Sessions')} className="mt" pad={false}><table className="table"><thead><tr><th>{t('Code')}</th><th>{t('Date')}</th><th>SUS</th><th>{t('Tasks passed')}</th><th>{t('Comments')}</th><th /></tr></thead>
           <tbody>{S.map((s, i) => <tr key={i}><td className="id">{s.code}</td><td>{fmtDateTime(s.date, lang)}</td><td className="num bold">{s.susScore.toFixed(1)}</td><td>{s.tasks.filter((x) => x.success).length}/{s.tasks.length}</td><td className="small">{s.comments || '—'}</td><td><ConfirmButton className="link-btn danger" onConfirm={() => deleteStudy(s.id)}><Trash2 size={14} /></ConfirmButton></td></tr>)}</tbody></table></Card>
         </>}
       </div>
     </>
+  )
+}
+
+function ChatbotSurveyResults({ SV }) {
+  const { t, lang } = useLang(); const L = lang === 'bm' ? 1 : 0
+  const mean = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null)
+  const sd = (arr) => { const m = mean(arr); return arr.length > 1 ? Math.sqrt(arr.reduce((a, b) => a + (b - m) ** 2, 0) / (arr.length - 1)) : 0 }
+  const count = (code) => Object.entries(SV.reduce((a, s) => { const v = code === 'A5' && s.survey.A?.A5 === 'Other' ? `Other: ${s.survey.A?.A5other || ''}` : s.survey.A?.[code]; a[v || '—'] = (a[v || '—'] || 0) + 1; return a }, {})).map(([k, v]) => `${k} (${v})`).join(', ')
+  return (
+    <Card title={t('Chatbot evaluation survey')} className="mt" right={<span className="tiny muted">{t('{n} respondents', { n: SV.length })} · 1 = SD … 5 = SA</span>} pad={false}>
+      {!SV.length ? <div className="card-pad small muted">{t('No chatbot survey responses yet. Participants answer it after the SUS questionnaire.')}</div> : <>
+        <table className="table"><thead><tr><th>{t('Construct')}</th><th>{t('Items')}</th><th>{t('Mean (1–5)')}</th><th>SD</th></tr></thead>
+          <tbody>{SURVEY_B.map((g) => { const vals = SV.map((s) => constructMeans(s.survey.B)[g.key]).filter((v) => v != null); return <tr key={g.key}>
+            <td><b>{g.key}</b> <span className="small">{g[lang === 'bm' ? 'bm' : 'en']}</span></td>
+            <td className="small">{g.items.map((i) => `${i[0]} ${mean(SV.map((s) => s.survey.B[i[0]]).filter(Boolean))?.toFixed(2)}`).join(' · ')}</td>
+            <td className="num bold">{mean(vals)?.toFixed(2)}</td><td className="num">{sd(vals).toFixed(2)}</td></tr> })}</tbody></table>
+        <div className="card-pad stack small" style={{ gap: 6 }}>
+          {SURVEY_A.map((q) => <div key={q.code}><b>{q.code}. {q[lang === 'bm' ? 'bm' : 'en']}:</b> {count(q.code)}</div>)}
+        </div>
+        <div className="card-pad stack small" style={{ gap: 10, borderTop: '1px solid var(--border)' }}>
+          {SURVEY_C.map((c) => <div key={c[0]}><b>{c[0]}. {c[1 + L]}</b>
+            <ul style={{ margin: '4px 0 0 18px' }}>{SV.filter((s) => s.survey.C?.[c[0]]?.trim()).map((s) => <li key={s.code}><span className="muted">{s.code}:</span> {s.survey.C[c[0]]}</li>)}</ul></div>)}
+        </div>
+      </>}
+    </Card>
   )
 }

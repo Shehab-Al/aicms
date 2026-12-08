@@ -360,6 +360,7 @@ class StudySession(db.Model):
     tasks = db.Column(db.JSON)
     sus = db.Column(db.JSON)
     sus_score = db.Column(db.Float)
+    survey = db.Column(db.JSON)  # chatbot evaluation survey (sections A–C)
     comments = db.Column(db.Text)
     ui_lang = db.Column(db.String(4))
     device = db.Column(db.String(200))
@@ -369,4 +370,4 @@ class StudySession(db.Model):
     def to_dict(self):
         p = self.profile or {}
         return {"id": self.id, "code": self.code, **p, "tasks": self.tasks or [], "sus": self.sus or [], "susScore": self.sus_score,
-                "comments": self.comments, "uiLang": self.ui_lang, "device": self.device, "date": iso(self.finished or self.started)}
+                "survey": self.survey, "comments": self.comments, "uiLang": self.ui_lang, "device": self.device, "date": iso(self.finished or self.started)}
